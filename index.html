@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expense Tracker — Track Money in ₹</title>
+<meta name="description" content="A simple, private expense tracker in Indian Rupees. Add income and expenses, see totals and category breakdowns. Data stays in your browser.">
+<style>
+  :root{
+    --bg:#0b0f1a; --bg2:#111827; --card:#161e30; --card2:#1c2740;
+    --border:#26334f; --text:#f1f5f9; --muted:#94a3b8; --faint:#64748b;
+    --green:#22c55e; --green-soft:rgba(34,197,94,.14);
+    --red:#f87171; --red-soft:rgba(248,113,113,.13);
+    --accent:#818cf8; --accent2:#38bdf8;
+    --radius:18px; --shadow:0 18px 40px rgba(0,0,0,.38);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:
+      radial-gradient(900px 500px at 15% -10%,rgba(56,189,248,.16),transparent 60%),
+      radial-gradient(900px 500px at 90% -10%,rgba(129,140,248,.18),transparent 60%),
+      var(--bg);
+    color:var(--text); min-height:100vh; padding:28px 16px 56px;
+  }
+  .wrap{max-width:1020px;margin:0 auto}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:22px;flex-wrap:wrap}
+  .logo{
+    width:52px;height:52px;border-radius:15px;display:grid;place-items:center;font-size:26px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:var(--shadow);flex:0 0 auto;
+  }
+  header h1{font-size:clamp(24px,4.5vw,34px);letter-spacing:-.02em;line-height:1.1}
+  header p{color:var(--muted);font-size:14px;margin-top:3px}
+  .privacy{margin-left:auto;color:var(--faint);font-size:12.5px;border:1px solid var(--border);
+    padding:7px 12px;border-radius:999px;background:rgba(22,30,48,.7)}
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:18px;align-items:start}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--border);
+    border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+  .card h2{font-size:16px;margin-bottom:14px;letter-spacing:.01em}
+  .card h2 .hint{color:var(--faint);font-weight:500;font-size:12.5px;margin-left:6px}
+
+  /* Totals */
+  .totals{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px;margin-bottom:18px}
+  .stat{border-radius:var(--radius);padding:18px;border:1px solid var(--border);box-shadow:var(--shadow);
+    background:linear-gradient(180deg,var(--card2),var(--card))}
+  .stat .label{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .stat .value{font-size:clamp(22px,4vw,32px);font-weight:800;letter-spacing:-.02em;margin-top:6px;word-break:break-word}
+  .stat.balance{background:linear-gradient(135deg,#312e81,#0c4a6e);border-color:#3b4a7a}
+  .stat.balance .label{color:#c7d2fe}
+  .stat .value.pos{color:var(--green)} .stat .value.neg{color:var(--red)}
+  .stat.income .value{color:var(--green)} .stat.expense .value{color:var(--red)}
+  .stat .sub{color:var(--faint);font-size:12.5px;margin-top:4px}
+  .stat.balance .sub{color:#a5b4fc}
+
+  /* Form */
+  .type-toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg2);
+    border:1px solid var(--border);border-radius:13px;padding:5px;margin-bottom:16px}
+  .type-toggle button{
+    border:0;cursor:pointer;border-radius:9px;padding:10px;font:inherit;font-weight:700;font-size:14.5px;
+    background:transparent;color:var(--muted);transition:background .18s,color .18s;
+  }
+  .type-toggle button.active-expense{background:var(--red-soft);color:var(--red)}
+  .type-toggle button.active-income{background:var(--green-soft);color:var(--green)}
+  label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:13px 0 6px}
+  input,select{
+    width:100%;font:inherit;font-size:15px;color:var(--text);background:var(--bg2);
+    border:1px solid var(--border);border-radius:11px;padding:11px 13px;outline:none;
+    transition:border-color .15s,box-shadow .15s;color-scheme:dark;
+  }
+  input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(129,140,248,.22)}
+  input::placeholder{color:var(--faint)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .amount-wrap{position:relative}
+  .amount-wrap .rupee{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:700}
+  .amount-wrap input{padding-left:32px;font-weight:700}
+  .add-btn{
+    width:100%;margin-top:18px;border:0;cursor:pointer;border-radius:12px;padding:13px;
+    font:inherit;font-size:15.5px;font-weight:800;color:#0b1020;
+    background:linear-gradient(135deg,#a5b4fc,#7dd3fc);transition:transform .12s,filter .15s;
+  }
+  .add-btn:hover{filter:brightness(1.07)} .add-btn:active{transform:scale(.985)}
+  .form-error{display:none;margin-top:12px;background:var(--red-soft);color:var(--red);
+    border:1px solid rgba(248,113,113,.35);border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:600}
+  .form-error.show{display:block}
+
+  /* Category bars */
+  .bar-row{margin-bottom:13px}
+  .bar-row:last-child{margin-bottom:2px}
+  .bar-head{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin-bottom:5px}
+  .bar-head .cat{font-weight:600}
+  .bar-head .amt{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .bar-track{height:10px;border-radius:999px;background:var(--bg2);border:1px solid var(--border);overflow:hidden}
+  .bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent2));
+    transition:width .45s ease;min-width:0}
+  .empty{color:var(--faint);font-size:14px;line-height:1.55;padding:8px 0}
+
+  /* Entries */
+  .entries-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .entries-head h2{margin:0}
+  .entries-head .count{color:var(--faint);font-size:13px}
+  .spacer{flex:1}
+  .ghost-btn{
+    border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;
+    border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;font-weight:600;transition:color .15s,border-color .15s;
+  }
+  .ghost-btn:hover{color:var(--text);border-color:var(--accent)}
+  .ghost-btn.danger:hover{color:var(--red);border-color:var(--red)}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px}
+  .chip{
+    border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;
+    border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;transition:all .15s;
+  }
+  .chip.active{background:var(--accent);border-color:var(--accent);color:#0b1020}
+  ul.entries{list-style:none}
+  li.entry{
+    display:flex;align-items:center;gap:13px;padding:13px 6px;border-bottom:1px solid rgba(38,51,79,.65);
+  }
+  li.entry:last-child{border-bottom:0}
+  .entry-icon{
+    width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:19px;flex:0 0 auto;
+    background:var(--bg2);border:1px solid var(--border);
+  }
+  .entry-main{flex:1;min-width:0}
+  .entry-title{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .entry-meta{color:var(--faint);font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .entry-amount{font-weight:800;font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .entry-amount.income{color:var(--green)} .entry-amount.expense{color:var(--red)}
+  .delete-btn{
+    border:0;background:transparent;color:var(--faint);cursor:pointer;font-size:17px;line-height:1;
+    width:34px;height:34px;border-radius:10px;flex:0 0 auto;transition:background .15s,color .15s;
+  }
+  .delete-btn:hover{background:var(--red-soft);color:var(--red)}
+  footer{margin-top:26px;text-align:center;color:var(--faint);font-size:13px;line-height:1.6}
+
+  @media (max-width:820px){
+    .grid{grid-template-columns:1fr}
+    .privacy{margin-left:0}
+  }
+  @media (max-width:560px){
+    body{padding:20px 12px 44px}
+    .totals{grid-template-columns:1fr 1fr}
+    .stat.balance{grid-column:1/-1}
+    .row2{grid-template-columns:1fr}
+    .card{padding:16px}
+    .entry-amount{font-size:14.5px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">💰</div>
+    <div>
+      <h1>Expense Tracker</h1>
+      <p>Track income &amp; spending in ₹ — simple, private, no sign-up.</p>
+    </div>
+    <span class="privacy">🔒 Data stays in your browser</span>
+  </header>
+
+  <section class="totals" aria-label="Summary totals">
+    <div class="stat balance">
+      <div class="label">Balance</div>
+      <div class="value" id="balanceValue">₹0</div>
+      <div class="sub">Income − Expenses</div>
+    </div>
+    <div class="stat income">
+      <div class="label">Income</div>
+      <div class="value" id="incomeValue">₹0</div>
+      <div class="sub" id="incomeCount">0 entries</div>
+    </div>
+    <div class="stat expense">
+      <div class="label">Expenses</div>
+      <div class="value" id="expenseValue">₹0</div>
+      <div class="sub" id="expenseCount">0 entries</div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="card" aria-label="Add entry">
+        <h2>Add entry</h2>
+        <div class="type-toggle" role="group" aria-label="Entry type">
+          <button type="button" id="typeExpense" class="active-expense">− Expense</button>
+          <button type="button" id="typeIncome">+ Income</button>
+        </div>
+
+        <form id="entryForm" novalidate>
+          <label for="amount">Amount</label>
+          <div class="amount-wrap">
+            <span class="rupee">₹</span>
+            <input id="amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" autocomplete="off">
+          </div>
+
+          <div class="row2">
+            <div>
+              <label for="category">Category</label>
+              <select id="category"></select>
+            </div>
+            <div>
+              <label for="date">Date</label>
+              <input id="date" type="date">
+            </div>
+          </div>
+
+          <label for="note">Note <span style="color:var(--faint);font-weight:500">(optional)</span></label>
+          <input id="note" type="text" maxlength="80" placeholder="e.g. Groceries, salary, metro card…" autocomplete="off">
+
+          <div class="form-error" id="formError" role="alert"></div>
+          <button class="add-btn" type="submit" id="addBtn">Add expense</button>
+        </form>
+      </section>
+
+      <section class="card" style="margin-top:18px" aria-label="Spending by category">
+        <h2>Spending by category <span class="hint">expenses only</span></h2>
+        <div id="categoryBars"></div>
+      </section>
+    </div>
+
+    <section class="card" aria-label="Entries">
+      <div class="entries-head">
+        <h2>Entries</h2>
+        <span class="count" id="entryCount"></span>
+        <span class="spacer"></span>
+        <button class="ghost-btn" id="exportBtn" type="button">⬇ Export CSV</button>
+        <button class="ghost-btn danger" id="clearBtn" type="button">Clear all</button>
+      </div>
+      <div class="filters" role="group" aria-label="Filter entries">
+        <button class="chip active" data-filter="all" type="button">All</button>
+        <button class="chip" data-filter="expense" type="button">Expenses</button>
+        <button class="chip" data-filter="income" type="button">Income</button>
+      </div>
+      <ul class="entries" id="entryList"></ul>
+      <div class="empty" id="emptyState">
+        Nothing here yet. Add your first expense or income using the form — for example
+        “₹250 · Food · Lunch”. Everything is saved automatically on this device.
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    Built with plain HTML, CSS &amp; JavaScript · Your entries are stored only in this browser (localStorage).
+  </footer>
+</div>
+
+<script>
+'use strict';
+
+/* ---------- Data ---------- */
+var STORAGE_KEY = 'expenseTracker.entries.v1';
+
+var CATEGORIES = {
+  expense: [
+    { name: 'Food & Dining', icon: '🍽️' },
+    { name: 'Groceries', icon: '🛒' },
+    { name: 'Transport', icon: '🚌' },
+    { name: 'Rent & Bills', icon: '🏠' },
+    { name: 'Shopping', icon: '🛍️' },
+    { name: 'Health', icon: '💊' },
+    { name: 'Entertainment', icon: '🎬' },
+    { name: 'Education', icon: '📚' },
+    { name: 'Other', icon: '🧾' }
+  ],
+  income: [
+    { name: 'Salary', icon: '💼' },
+    { name: 'Freelance', icon: '🧑‍💻' },
+    { name: 'Business', icon: '🏪' },
+    { name: 'Gift', icon: '🎁' },
+    { name: 'Other', icon: '💵' }
+  ]
+};
+
+var state = {
+  type: 'expense',      // type selected in the form
+  filter: 'all',        // all | expense | income
+  entries: loadEntries()
+};
+
+/* ---------- Helpers ---------- */
+function $(id) { return document.getElementById(id); }
+
+var inr = new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR', maximumFractionDigits: 2
+});
+var inrWhole = new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR', maximumFractionDigits: 0
+});
+
+function formatINR(amount) {
+  // Show paise only when present, e.g. ₹250 vs ₹250.50
+  return (Math.round(amount * 100) % 100 === 0) ? inrWhole.format(amount) : inr.format(amount);
+}
+
+function todayISO() {
+  var d = new Date();
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+function prettyDate(iso) {
+  var parts = String(iso || '').split('-');
+  if (parts.length !== 3) return iso || '';
+  var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function escapeHTML(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function categoryIcon(type, name) {
+  var list = CATEGORIES[type] || [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].name === name) return list[i].icon;
+  }
+  return type === 'income' ? '💵' : '🧾';
+}
+
+function makeId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+}
+
+/* ---------- Storage ---------- */
+function loadEntries() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    var parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(function (e) {
+      return e && (e.type === 'income' || e.type === 'expense') &&
+        typeof e.amount === 'number' && isFinite(e.amount) && e.amount > 0;
+    });
+  } catch (err) {
+    return [];
+  }
+}
+
+function saveEntries() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+  } catch (err) {
+    /* Storage full or unavailable (private mode): app still works for the session. */
+  }
+}
+
+/* ---------- Form ---------- */
+function renderCategoryOptions() {
+  var select = $('category');
+  select.innerHTML = CATEGORIES[state.type].map(function (c) {
+    return '<option value="' + escapeHTML(c.name) + '">' + c.icon + ' ' + escapeHTML(c.name) + '</option>';
+  }).join('');
+}
+
+function setType(type) {
+  state.type = type;
+  $('typeExpense').className = type === 'expense' ? 'active-expense' : '';
+  $('typeIncome').className = type === 'income' ? 'active-income' : '';
+  $('addBtn').textContent = type === 'expense' ? 'Add expense' : 'Add income';
+  renderCategoryOptions();
+  hideError();
+}
+
+function showError(message) {
+  var box = $('formError');
+  box.textContent = message;
+  box.classList.add('show');
+}
+function hideError() { $('formError').classList.remove('show'); }
+
+function handleSubmit(event) {
+  event.preventDefault();
+  var amount = parseFloat($('amount').value);
+  var category = $('category').value;
+  var date = $('date').value || todayISO();
+  var note = $('note').value.trim();
+
+  if (!isFinite(amount) || amount <= 0) {
+    showError('Please enter an amount greater than ₹0.');
+    $('amount').focus();
+    return;
+  }
+  if (amount > 100000000) {
+    showError('That amount looks too large — please check it.');
+    $('amount').focus();
+    return;
+  }
+
+  state.entries.unshift({
+    id: makeId(),
+    type: state.type,
+    amount: Math.round(amount * 100) / 100,
+    category: category,
+    date: date,
+    note: note,
+    createdAt: Date.now()
+  });
+  saveEntries();
+
+  $('amount').value = '';
+  $('note').value = '';
+  $('date').value = todayISO();
+  hideError();
+  render();
+  $('amount').focus();
+}
+
+/* ---------- Rendering ---------- */
+function totals() {
+  var income = 0, expense = 0, incomeCount = 0, expenseCount = 0;
+  state.entries.forEach(function (e) {
+    if (e.type === 'income') { income += e.amount; incomeCount++; }
+    else { expense += e.amount; expenseCount++; }
+  });
+  return {
+    income: income, expense: expense, balance: income - expense,
+    incomeCount: incomeCount, expenseCount: expenseCount
+  };
+}
+
+function renderTotals() {
+  var t = totals();
+  var balanceEl = $('balanceValue');
+  balanceEl.textContent = formatINR(t.balance);
+  balanceEl.className = 'value' + (t.balance < 0 ? ' neg' : '');
+  $('incomeValue').textContent = formatINR(t.income);
+  $('expenseValue').textContent = formatINR(t.expense);
+  $('incomeCount').textContent = t.incomeCount + (t.incomeCount === 1 ? ' entry' : ' entries');
+  $('expenseCount').textContent = t.expenseCount + (t.expenseCount === 1 ? ' entry' : ' entries');
+}
+
+function renderCategoryBars() {
+  var byCategory = {};
+  var totalExpense = 0;
+  state.entries.forEach(function (e) {
+    if (e.type !== 'expense') return;
+    byCategory[e.category] = (byCategory[e.category] || 0) + e.amount;
+    totalExpense += e.amount;
+  });
+
+  var rows = Object.keys(byCategory)
+    .map(function (name) { return { name: name, amount: byCategory[name] }; })
+    .sort(function (a, b) { return b.amount - a.amount; });
+
+  var box = $('categoryBars');
+  if (!rows.length || totalExpense <= 0) {
+    box.innerHTML = '<div class="empty">No expenses yet — your category breakdown will appear here.</div>';
+    return;
+  }
+  var max = rows[0].amount;
+  box.innerHTML = rows.map(function (row) {
+    var pctOfMax = Math.max(2, (row.amount / max) * 100);
+    var share = Math.round((row.amount / totalExpense) * 100);
+    return '<div class="bar-row">' +
+      '<div class="bar-head"><span class="cat">' + categoryIcon('expense', row.name) + ' ' +
+        escapeHTML(row.name) + '</span>' +
+      '<span class="amt">' + formatINR(row.amount) + ' · ' + share + '%</span></div>' +
+      '<div class="bar-track"><div class="bar-fill" style="width:' + pctOfMax + '%"></div></div>' +
+      '</div>';
+  }).join('');
+}
+
+function visibleEntries() {
+  return state.entries
+    .filter(function (e) { return state.filter === 'all' || e.type === state.filter; })
+    .slice()
+    .sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1; // newest date first
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+}
+
+function renderEntries() {
+  var list = visibleEntries();
+  $('entryCount').textContent = state.entries.length
+    ? '· ' + list.length + ' shown'
+    : '';
+  $('emptyState').style.display = list.length ? 'none' : 'block';
+  $('emptyState').textContent = state.entries.length
+    ? 'No entries match this filter.'
+    : 'Nothing here yet. Add your first expense or income using the form — for example “₹250 · Food · Lunch”. Everything is saved automatically on this device.';
+
+  $('entryList').innerHTML = list.map(function (e) {
+    var title = e.note || e.category;
+    var meta = e.category + ' · ' + prettyDate(e.date);
+    var sign = e.type === 'income' ? '+' : '−';
+    return '<li class="entry">' +
+      '<div class="entry-icon" aria-hidden="true">' + categoryIcon(e.type, e.category) + '</div>' +
+      '<div class="entry-main">' +
+        '<div class="entry-title">' + escapeHTML(title) + '</div>' +
+        '<div class="entry-meta">' + escapeHTML(meta) + '</div>' +
+      '</div>' +
+      '<div class="entry-amount ' + e.type + '">' + sign + formatINR(e.amount) + '</div>' +
+      '<button class="delete-btn" type="button" data-delete="' + escapeHTML(e.id) +
+        '" title="Delete entry" aria-label="Delete ' + escapeHTML(title) + '">🗑</button>' +
+      '</li>';
+  }).join('');
+}
+
+function render() {
+  renderTotals();
+  renderCategoryBars();
+  renderEntries();
+}
+
+/* ---------- Actions ---------- */
+function deleteEntry(id) {
+  state.entries = state.entries.filter(function (e) { return e.id !== id; });
+  saveEntries();
+  render();
+}
+
+function clearAll() {
+  if (!state.entries.length) return;
+  if (!window.confirm('Delete all ' + state.entries.length + ' entries? This cannot be undone.')) return;
+  state.entries = [];
+  saveEntries();
+  render();
+}
+
+function exportCSV() {
+  if (!state.entries.length) {
+    window.alert('No entries to export yet.');
+    return;
+  }
+  var rows = [['Date', 'Type', 'Category', 'Note', 'Amount (INR)']];
+  visibleEntries().slice().reverse().forEach(function (e) {
+    rows.push([e.date, e.type, e.category, e.note || '', e.amount.toFixed(2)]);
+  });
+  var csv = rows.map(function (row) {
+    return row.map(function (cell) {
+      return '"' + String(cell).replace(/"/g, '""') + '"';
+    }).join(',');
+  }).join('\n');
+
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var link = document.createElement('a');
+  link.href = url;
+  link.download = 'expense-tracker-' + todayISO() + '.csv';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/* ---------- Wire up ---------- */
+$('typeExpense').addEventListener('click', function () { setType('expense'); });
+$('typeIncome').addEventListener('click', function () { setType('income'); });
+$('entryForm').addEventListener('submit', handleSubmit);
+$('clearBtn').addEventListener('click', clearAll);
+$('exportBtn').addEventListener('click', exportCSV);
+
+document.querySelectorAll('.chip').forEach(function (chip) {
+  chip.addEventListener('click', function () {
+    state.filter = chip.getAttribute('data-filter');
+    document.querySelectorAll('.chip').forEach(function (c) {
+      c.classList.toggle('active', c === chip);
+    });
+    renderEntries();
+  });
+});
+
+$('entryList').addEventListener('click', function (event) {
+  var btn = event.target.closest('[data-delete]');
+  if (btn) deleteEntry(btn.getAttribute('data-delete'));
+});
+
+$('date').value = todayISO();
+setType('expense');
+render();
+</script>
+</body>
+</html>
