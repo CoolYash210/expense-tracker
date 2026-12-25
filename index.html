@@ -57,14 +57,14 @@
   .type-toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg2);
     border:1px solid var(--border);border-radius:13px;padding:5px;margin-bottom:16px}
   .type-toggle button{
-    border:0;cursor:pointer;border-radius:9px;padding:10px;font:inherit;font-weight:700;font-size:14.5px;
+    border:0;cursor:pointer;border-radius:9px;min-height:44px;padding:10px;font:inherit;font-weight:700;font-size:14.5px;
     background:transparent;color:var(--muted);transition:background .18s,color .18s;
   }
   .type-toggle button.active-expense{background:var(--red-soft);color:var(--red)}
   .type-toggle button.active-income{background:var(--green-soft);color:var(--green)}
   label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:13px 0 6px}
   input,select{
-    width:100%;font:inherit;font-size:15px;color:var(--text);background:var(--bg2);
+    width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--bg2);
     border:1px solid var(--border);border-radius:11px;padding:11px 13px;outline:none;
     transition:border-color .15s,box-shadow .15s;color-scheme:dark;
   }
@@ -101,14 +101,14 @@
   .entries-head .count{color:var(--faint);font-size:13px}
   .spacer{flex:1}
   .ghost-btn{
-    border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;
+    min-height:40px;border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;
     border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;font-weight:600;transition:color .15s,border-color .15s;
   }
   .ghost-btn:hover{color:var(--text);border-color:var(--accent)}
   .ghost-btn.danger:hover{color:var(--red);border-color:var(--red)}
   .filters{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px}
   .chip{
-    border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;
+    min-height:40px;border:1px solid var(--border);background:var(--bg2);color:var(--muted);cursor:pointer;
     border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;transition:all .15s;
   }
   .chip.active{background:var(--accent);border-color:var(--accent);color:#0b1020}
@@ -128,7 +128,7 @@
   .entry-amount.income{color:var(--green)} .entry-amount.expense{color:var(--red)}
   .delete-btn{
     border:0;background:transparent;color:var(--faint);cursor:pointer;font-size:17px;line-height:1;
-    width:34px;height:34px;border-radius:10px;flex:0 0 auto;transition:background .15s,color .15s;
+    width:40px;height:40px;border-radius:10px;flex:0 0 auto;transition:background .15s,color .15s;
   }
   .delete-btn:hover{background:var(--red-soft);color:var(--red)}
   footer{margin-top:26px;text-align:center;color:var(--faint);font-size:13px;line-height:1.6}
@@ -330,9 +330,21 @@ function loadEntries() {
     if (!raw) return [];
     var parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
+    var seen = {};
     return parsed.filter(function (e) {
       return e && (e.type === 'income' || e.type === 'expense') &&
         typeof e.amount === 'number' && isFinite(e.amount) && e.amount > 0;
+    }).map(function (e) {
+      var id = (typeof e.id === 'string' && e.id) ? e.id : makeId();
+      if (seen[id]) id = makeId();
+      seen[id] = true;
+      var dateOk = typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) &&
+        !isNaN(new Date(e.date + 'T00:00:00').getTime());
+      return { id: id, type: e.type, amount: Math.round(e.amount * 100) / 100,
+        category: (typeof e.category === 'string' && e.category.trim()) ? e.category : 'Other',
+        date: dateOk ? e.date : todayISO(),
+        note: typeof e.note === 'string' ? e.note.slice(0, 80) : '',
+        createdAt: (typeof e.createdAt === 'number' && isFinite(e.createdAt)) ? e.createdAt : 0 };
     });
   } catch (err) {
     return [];
@@ -342,8 +354,10 @@ function loadEntries() {
 function saveEntries() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+    return true;
   } catch (err) {
     /* Storage full or unavailable (private mode): app still works for the session. */
+    return false;
   }
 }
 
@@ -373,7 +387,7 @@ function hideError() { $('formError').classList.remove('show'); }
 
 function handleSubmit(event) {
   event.preventDefault();
-  var amount = parseFloat($('amount').value);
+  var amount = Math.round(parseFloat($('amount').value) * 100) / 100;
   var category = $('category').value;
   var date = $('date').value || todayISO();
   var note = $('note').value.trim();
@@ -392,19 +406,20 @@ function handleSubmit(event) {
   state.entries.unshift({
     id: makeId(),
     type: state.type,
-    amount: Math.round(amount * 100) / 100,
+    amount: amount,
     category: category,
     date: date,
     note: note,
     createdAt: Date.now()
   });
-  saveEntries();
+  var saved = saveEntries();
 
   $('amount').value = '';
   $('note').value = '';
   $('date').value = todayISO();
   hideError();
   render();
+  if (!saved) showError('Entry added for this session, but it could not be saved on this device (storage full or blocked).');
   $('amount').focus();
 }
 
@@ -463,9 +478,10 @@ function renderCategoryBars() {
   }).join('');
 }
 
-function visibleEntries() {
+function visibleEntries(filterOverride) {
+  var filter = filterOverride || state.filter;
   return state.entries
-    .filter(function (e) { return state.filter === 'all' || e.type === state.filter; })
+    .filter(function (e) { return filter === 'all' || e.type === filter; })
     .slice()
     .sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1; // newest date first
@@ -509,7 +525,7 @@ function render() {
 /* ---------- Actions ---------- */
 function deleteEntry(id) {
   state.entries = state.entries.filter(function (e) { return e.id !== id; });
-  saveEntries();
+  if (!saveEntries()) window.alert('Deleted for this session, but the change could not be saved on this device.');
   render();
 }
 
@@ -517,7 +533,7 @@ function clearAll() {
   if (!state.entries.length) return;
   if (!window.confirm('Delete all ' + state.entries.length + ' entries? This cannot be undone.')) return;
   state.entries = [];
-  saveEntries();
+  if (!saveEntries()) window.alert('Cleared for this session, but the change could not be saved on this device.');
   render();
 }
 
@@ -527,12 +543,14 @@ function exportCSV() {
     return;
   }
   var rows = [['Date', 'Type', 'Category', 'Note', 'Amount (INR)']];
-  visibleEntries().slice().reverse().forEach(function (e) {
+  visibleEntries('all').slice().reverse().forEach(function (e) {
     rows.push([e.date, e.type, e.category, e.note || '', e.amount.toFixed(2)]);
   });
   var csv = rows.map(function (row) {
     return row.map(function (cell) {
-      return '"' + String(cell).replace(/"/g, '""') + '"';
+      var s = String(cell);
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // neutralise spreadsheet formula injection
+      return '"' + s.replace(/"/g, '""') + '"';
     }).join(',');
   }).join('\n');
 
