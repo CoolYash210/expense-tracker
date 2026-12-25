@@ -554,11 +554,16 @@ function exportCSV() {
     }).join(',');
   }).join('\n');
 
+  var csvName = 'expense-tracker-' + todayISO() + '.csv';
+  if (window.AndroidBridge && AndroidBridge.saveFile) {
+    AndroidBridge.saveFile(csvName, csv, 'text/csv');
+    return;
+  }
   var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   var url = URL.createObjectURL(blob);
   var link = document.createElement('a');
   link.href = url;
-  link.download = 'expense-tracker-' + todayISO() + '.csv';
+  link.download = csvName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
