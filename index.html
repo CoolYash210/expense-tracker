@@ -230,6 +230,7 @@
         <button class="chip" data-filter="expense" type="button">Expenses</button>
         <button class="chip" data-filter="income" type="button">Income</button>
       </div>
+      <input id="entrySearch" type="search" placeholder="🔍 Search entries by note or category…" aria-label="Search entries" style="margin:6px 0 4px">
       <ul class="entries" id="entryList"></ul>
       <div class="empty" id="emptyState">
         Nothing here yet. Add your first expense or income using the form — for example
@@ -273,6 +274,7 @@ var CATEGORIES = {
 var state = {
   type: 'expense',      // type selected in the form
   filter: 'all',        // all | expense | income
+  query: '',
   entries: loadEntries()
 };
 
@@ -297,6 +299,12 @@ function todayISO() {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 }
 
+function isValidDateStr(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  var p = s.split('-').map(Number);
+  var d = new Date(p[0], p[1] - 1, p[2]);
+  return d.getFullYear() === p[0] && d.getMonth() === p[1] - 1 && d.getDate() === p[2];
+}
 function prettyDate(iso) {
   var parts = String(iso || '').split('-');
   if (parts.length !== 3) return iso || '';
@@ -333,18 +341,17 @@ function loadEntries() {
     var seen = {};
     return parsed.filter(function (e) {
       return e && (e.type === 'income' || e.type === 'expense') &&
-        typeof e.amount === 'number' && isFinite(e.amount) && e.amount > 0;
+        typeof e.amount === 'number' && isFinite(e.amount) && e.amount > 0 && e.amount <= 100000000;
     }).map(function (e) {
       var id = (typeof e.id === 'string' && e.id) ? e.id : makeId();
       if (seen[id]) id = makeId();
       seen[id] = true;
-      var dateOk = typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) &&
-        !isNaN(new Date(e.date + 'T00:00:00').getTime());
+      var dateOk = isValidDateStr(e.date);
       return { id: id, type: e.type, amount: Math.round(e.amount * 100) / 100,
-        category: (typeof e.category === 'string' && e.category.trim()) ? e.category : 'Other',
+        category: (typeof e.category === 'string' && e.category.trim()) ? e.category.trim().slice(0, 40) : 'Other',
         date: dateOk ? e.date : todayISO(),
         note: typeof e.note === 'string' ? e.note.slice(0, 80) : '',
-        createdAt: (typeof e.createdAt === 'number' && isFinite(e.createdAt)) ? e.createdAt : 0 };
+        createdAt: (typeof e.createdAt === 'number' && isFinite(e.createdAt) && e.createdAt > 0 && e.createdAt <= Date.now() + 86400000) ? e.createdAt : 0 };
     });
   } catch (err) {
     return [];
@@ -389,7 +396,7 @@ function handleSubmit(event) {
   event.preventDefault();
   var amount = Math.round(parseFloat($('amount').value) * 100) / 100;
   var category = $('category').value;
-  var date = $('date').value || todayISO();
+  var date = isValidDateStr($('date').value) ? $('date').value : todayISO();
   var note = $('note').value.trim();
 
   if (!isFinite(amount) || amount <= 0) {
@@ -440,7 +447,7 @@ function renderTotals() {
   var t = totals();
   var balanceEl = $('balanceValue');
   balanceEl.textContent = formatINR(t.balance);
-  balanceEl.className = 'value' + (t.balance < 0 ? ' neg' : '');
+  balanceEl.className = 'value' + (t.balance < 0 ? ' neg' : t.balance > 0 ? ' pos' : '');
   $('incomeValue').textContent = formatINR(t.income);
   $('expenseValue').textContent = formatINR(t.expense);
   $('incomeCount').textContent = t.incomeCount + (t.incomeCount === 1 ? ' entry' : ' entries');
@@ -482,6 +489,8 @@ function visibleEntries(filterOverride) {
   var filter = filterOverride || state.filter;
   return state.entries
     .filter(function (e) { return filter === 'all' || e.type === filter; })
+    .filter(function (e) { var q = (state.query || '').trim().toLowerCase();
+      return !q || (e.note + ' ' + e.category).toLowerCase().indexOf(q) >= 0; })
     .slice()
     .sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1; // newest date first
@@ -543,6 +552,7 @@ function exportCSV() {
     return;
   }
   var rows = [['Date', 'Type', 'Category', 'Note', 'Amount (INR)']];
+  var savedQuery = state.query; state.query = '';
   visibleEntries('all').slice().reverse().forEach(function (e) {
     rows.push([e.date, e.type, e.category, e.note || '', e.amount.toFixed(2)]);
   });
@@ -554,6 +564,7 @@ function exportCSV() {
     }).join(',');
   }).join('\n');
 
+  state.query = savedQuery;
   var csvName = 'expense-tracker-' + todayISO() + '.csv';
   if (window.AndroidBridge && AndroidBridge.saveFile) {
     AndroidBridge.saveFile(csvName, csv, 'text/csv');
@@ -587,6 +598,7 @@ document.querySelectorAll('.chip').forEach(function (chip) {
   });
 });
 
+$('entrySearch').addEventListener('input', function (e) { state.query = e.target.value; renderEntries(); });
 $('entryList').addEventListener('click', function (event) {
   var btn = event.target.closest('[data-delete]');
   if (btn) deleteEntry(btn.getAttribute('data-delete'));
